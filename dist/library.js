@@ -54,21 +54,18 @@
     let proxyUnavailable = false;
     try {
       const accessToken = await window.CaBeFlixSync?.getAccessToken?.();
-      if (accessToken) {
-        const proxyUrl = new URL(`/api/tmdb${path}`, window.location.origin);
-        for (const [key, value] of Object.entries(query)) proxyUrl.searchParams.set(key, value);
-        const proxied = await fetch(proxyUrl, {
-          headers: { accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-          signal,
-        });
-        if (proxied.headers.get('x-cabeflix-proxy') === '1') {
-          if (proxied.status === 401) throw new Error('auth-required');
-          if (proxied.status === 503) throw new Error('proxy-unavailable');
-          if (!proxied.ok) throw new Error(`tmdb-${proxied.status}`);
-          return proxied.json();
-        }
-        proxyUnavailable = true;
+      const proxyUrl = new URL(`/api/tmdb${path}`, window.location.origin);
+      for (const [key, value] of Object.entries(query)) proxyUrl.searchParams.set(key, value);
+      const headers = { accept: 'application/json' };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      const proxied = await fetch(proxyUrl, { headers, signal });
+      if (proxied.headers.get('x-cabeflix-proxy') === '1') {
+        if (proxied.status === 401) throw new Error('auth-required');
+        if (proxied.status === 503) throw new Error('proxy-unavailable');
+        if (!proxied.ok) throw new Error(`tmdb-${proxied.status}`);
+        return proxied.json();
       }
+      proxyUnavailable = true;
     } catch (error) {
       if (error.name === 'AbortError' || error.message === 'auth-required' || error.message.startsWith('tmdb-')) throw error;
       proxyUnavailable = true;
@@ -341,13 +338,22 @@
     const genre = genreFilter.value;
     const platform = platformFilter.value;
     const year = yearFilter.value;
+    const progress = personalProgressFor(entry);
+    if (!progress) return false;
     return (activeView !== 'mi-lista' || true)
       && (activeType === 'all' || entry.kind === activeType)
-      && (activeStatus === 'all' || entry.status === activeStatus)
+      && (activeStatus === 'all' || progress.status === activeStatus)
       && (genre === 'all' || entry.genres.includes(genre))
       && (platform === 'all' || entry.platform === platform)
       && (year === 'all' || String(entry.year) === year)
       && (!query || `${entry.name} ${entry.kind} ${entry.genres.join(' ')} ${entry.platform} ${entry.year}`.toLocaleLowerCase('es').includes(query));
+  }
+
+  function personalProgressFor(entry) {
+    const userId = window.CaBeFlixSync?.userId;
+    return Array.isArray(entry.memberProgress)
+      ? entry.memberProgress.find(member => member.userId === userId)
+      : entry;
   }
 
   function cardMarkup(entry) {
@@ -365,6 +371,29 @@
     return `<article class="media-card tracked-media-card" data-tracked-id="${escapeHTML(entry.id)}" tabindex="0" aria-label="${escapeHTML(entry.name)}, ${escapeHTML(entry.year || '')}">
       <div class="poster">${poster ? `<img loading="lazy" src="${escapeHTML(poster)}" alt="Portada de ${escapeHTML(entry.name)}" onerror="this.style.display='none';this.parentElement.classList.add('poster-fallback')">` : ''}<span class="poster-fade"></span><span class="poster-badge">${escapeHTML(entry.kind)}</span><button class="save-button saved" data-remove-tracked="${escapeHTML(entry.id)}" aria-label="Quitar ${escapeHTML(entry.name)} de mi lista">✓</button>${entry.platform ? `<span class="poster-provider"><i class="provider-logo other"></i>${escapeHTML(entry.platform)}</span>` : ''}<span class="poster-rating">★ ${rating ? Number(rating).toFixed(1) : '—'}</span></div>
       <div class="card-meta"><span class="meta-kind">${escapeHTML(entry.kind)}</span><span class="meta-dot">·</span><span>${escapeHTML(entry.year || '—')}</span>${entry.genres[0] ? `<span class="meta-dot">·</span><span>${escapeHTML(entry.genres[0])}</span>` : ''}</div><h3 class="card-title">${escapeHTML(entry.name)}</h3><div class="card-subtitle">${escapeHTML(entry.status)}${entry.mediaType === 'tv' ? ` · ${escapeHTML(progressText)}` : ''}</div>${partnerLine ? `<div class="shared-progress-note">${escapeHTML(partnerLine)}</div>` : ''}${progressBar}</article>`;
+  }
+
+  function renderContinueWatching() {
+    const host = document.querySelector('#continue-list');
+    const ongoing = library.map(entry => {
+      const progress = personalProgressFor(entry);
+      return { entry, progress };
+    }).filter(({ entry, progress }) => entry.mediaType === 'tv' && progress?.status === 'Viendo')
+      .sort((a, b) => new Date(b.progress.updatedAt || 0) - new Date(a.progress.updatedAt || 0));
+    if (!ongoing.length) {
+      host.innerHTML = '<p class="community-empty">Las series que marques como «Viendo» aparecerán aquí.</p>';
+      return;
+    }
+    host.innerHTML = ongoing.map(({ entry, progress }) => {
+      const watched = watchedEpisodeCount(entry, progress.currentSeason || 1, progress.currentEpisode || 1, progress.status);
+      const total = Number(entry.totalEpisodes || 0);
+      const percent = total ? Math.min(100, Math.round(watched / total * 100)) : 0;
+      const poster = entry.imageUrl || posterPath(entry.image);
+      return `<button type="button" class="continue-card tracked-continue-card" data-continue-id="${escapeHTML(entry.id)}">
+        <span class="continue-poster">${poster ? `<img src="${escapeHTML(poster)}" alt="">` : ''}<span class="poster-shade"></span><span class="episode-chip">T${Number(progress.currentSeason || 1)} · E${Number(progress.currentEpisode || 1)}</span><span class="play-button" aria-hidden="true">▶</span></span>
+        <span class="continue-info"><span class="continue-meta">${escapeHTML(progress.platform || entry.platform || 'SERIE')} <span class="meta-sep">·</span> ${escapeHTML(entry.kind || 'SERIE').toUpperCase()}</span><strong>${escapeHTML(entry.name)}</strong><span class="continue-caption">Temporada ${Number(progress.currentSeason || 1)} · Episodio ${Number(progress.currentEpisode || 1)}</span><span class="progress-track"><i style="width:${percent}%"></i></span><span class="progress-label"><span>${total ? `${watched} de ${total} episodios` : 'Progreso guardado'}</span><strong>${total ? `${percent}%` : ''}</strong></span></span>
+      </button>`;
+    }).join('');
   }
 
   function recommendationStatus(message) {
@@ -394,11 +423,6 @@
   }
 
   async function loadTrending() {
-    if (!tmdbToken() && !window.CaBeFlixSync?.userId) {
-      trendStatus('Inicia sesión para ver lo más popular en TMDB.');
-      document.querySelector('#trending-grid').replaceChildren();
-      return;
-    }
     trendStatus('Buscando las tendencias actuales en Chile…');
     try {
       if (!providersLoaded) {
@@ -574,11 +598,13 @@
     if (matches.length) grid.insertAdjacentHTML('beforeend', matches.map(cardMarkup).join(''));
     grid.hidden = grid.childElementCount === 0;
     empty.hidden = !grid.hidden;
-    document.querySelector('#list-count').textContent = saved.size + library.length;
+    const personalCount = library.filter(entry => personalProgressFor(entry)).length;
+    document.querySelector('#list-count').textContent = saved.size + personalCount;
     const allFilter = document.querySelector('#type-filters [data-type="all"] span');
     if (allFilter) allFilter.textContent = titles.length + library.length;
     const heroCount = document.querySelector('.hero-foot strong');
-    if (heroCount) heroCount.textContent = `${saved.size + library.length} títulos`;
+    if (heroCount) heroCount.textContent = `${saved.size + personalCount} títulos`;
+    renderContinueWatching();
   };
 
   function trackedDetail(entry) {
@@ -654,6 +680,12 @@
       if (query) searchCatalog(query);
     },
   };
+
+  document.querySelector('#continue-list').addEventListener('click', event => {
+    const card = event.target.closest('[data-continue-id]');
+    const entry = library.find(item => item.id === card?.dataset.continueId);
+    if (entry) trackedDetail(entry);
+  });
 
   window.CaBeFlixSync?.attach({
     read: () => library,

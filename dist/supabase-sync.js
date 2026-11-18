@@ -264,11 +264,8 @@
         memberProgress,
       };
     });
-    const remoteIds = new Set(remoteEntries.map(entry => entry.id));
-    const localExamples = adapter.read().filter(isSampleEntry).filter(entry => !remoteIds.has(entry.id));
-    const entries = [...remoteEntries, ...localExamples];
-    adapter.replace(entries);
-    setStatus(`Sincronizado: ${entries.length} títulos en ${currentHousehold.name}.`, 'success');
+    adapter.replace(remoteEntries);
+    setStatus(`Sincronizado: ${remoteEntries.length} títulos en ${currentHousehold.name}.`, 'success');
   }
 
   async function pushEntries(entries) {
