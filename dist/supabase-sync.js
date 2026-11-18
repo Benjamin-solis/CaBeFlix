@@ -9,6 +9,7 @@
   const householdActive = document.querySelector('#sync-household-active');
   const syncStatus = document.querySelector('#sync-status');
   const authForm = document.querySelector('#sync-auth-form');
+  const passwordUpdateForm = document.querySelector('#sync-password-update-form');
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
   let config = readConfig();
@@ -19,6 +20,7 @@
   let currentHousehold = null;
   let adapter = null;
   let authMode = 'signin';
+  let passwordRecoveryPending = new URLSearchParams(window.location.search).get('password-recovery') === '1';
   let busy = false;
   let refreshing = false;
 
@@ -38,18 +40,22 @@
   function render() {
     const configured = Boolean(config.url && config.publishableKey && client);
     syncSetup.hidden = configured || configLoading;
-    authSection.hidden = !configured || Boolean(currentUser);
-    userSection.hidden = !configured || !currentUser;
+    authSection.hidden = !configured || Boolean(currentUser) || passwordRecoveryPending;
+    userSection.hidden = !configured || !currentUser || passwordRecoveryPending;
+    document.querySelector('#sync-password-update-section').hidden = !configured || !passwordRecoveryPending;
     householdSetup.hidden = Boolean(currentHousehold);
     householdActive.hidden = !currentHousehold;
     document.querySelector('#sync-name-wrap').hidden = authMode !== 'signup';
+    document.querySelector('#sync-password-wrap').hidden = authMode === 'recovery';
+    document.querySelector('#sync-password').required = authMode !== 'recovery';
+    document.querySelector('#sync-auth-forgot').hidden = authMode !== 'signin';
     const resetConfigButton = document.querySelector('#sync-reset-config');
     resetConfigButton.hidden = hostedConfigLoaded;
     resetConfigButton.style.display = hostedConfigLoaded ? 'none' : '';
     document.querySelector('#sync-password').autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
-    document.querySelector('#auth-heading').textContent = authMode === 'signup' ? 'Crea tu cuenta' : 'Entra a CaBeFlix';
-    document.querySelector('#sync-auth-submit').textContent = authMode === 'signup' ? 'Crear cuenta' : 'Iniciar sesión';
-    document.querySelector('#sync-auth-toggle').textContent = authMode === 'signup' ? '¿Ya tienes cuenta? Iniciar sesión' : '¿Primera vez? Crear una cuenta';
+    document.querySelector('#auth-heading').textContent = authMode === 'signup' ? 'Crea tu cuenta' : authMode === 'recovery' ? 'Recupera tu contraseña' : 'Entra a CaBeFlix';
+    document.querySelector('#sync-auth-submit').textContent = authMode === 'signup' ? 'Crear cuenta' : authMode === 'recovery' ? 'Enviar enlace de recuperación' : 'Iniciar sesión';
+    document.querySelector('#sync-auth-toggle').textContent = authMode === 'signup' ? '¿Ya tienes cuenta? Iniciar sesión' : authMode === 'recovery' ? 'Volver a iniciar sesión' : '¿Primera vez? Crear una cuenta';
     document.querySelector('#sync-user-label').textContent = currentUser?.email || '';
     const profileName = currentUser?.user_metadata?.display_name || currentUser?.email?.split('@')[0] || 'Benja';
     document.querySelector('#profile-button .profile-name').textContent = profileName;
@@ -91,12 +97,15 @@
     client = window.supabase.createClient(config.url, config.publishableKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     });
-    client.auth.onAuthStateChange((_event, session) => {
+    client.auth.onAuthStateChange((event, session) => {
       currentUser = session?.user || null;
-      if (!currentUser) currentHousehold = null;
+      if (event === 'PASSWORD_RECOVERY') {
+        passwordRecoveryPending = true;
+        setStatus('Enlace verificado. Elige una contraseña nueva.', 'success');
+      } else if (!currentUser) currentHousehold = null;
       render();
-      if (currentUser) queueMicrotask(() => void refreshHousehold());
-      else setStatus('Sesión cerrada. Tu copia local sigue disponible en este navegador.');
+      if (currentUser && !passwordRecoveryPending) queueMicrotask(() => void refreshHousehold());
+      else if (!currentUser) setStatus('Sesión cerrada. Tu copia local sigue disponible en este navegador.');
     });
     setStatus('Proyecto conectado. Inicia sesión o crea una cuenta.');
     render();
@@ -104,7 +113,7 @@
       if (error) throw error;
       currentUser = data.session?.user || null;
       render();
-      if (currentUser) return refreshHousehold();
+      if (currentUser && !passwordRecoveryPending) return refreshHousehold();
     }).catch(error => setStatus(friendlyError(error), 'error'));
   }
 
@@ -339,20 +348,61 @@
     setStatus(authMode === 'signup' ? 'Creando cuenta…' : 'Iniciando sesión…');
     try {
       const email = document.querySelector('#sync-email').value.trim();
-      const password = document.querySelector('#sync-password').value;
       let result;
-      if (authMode === 'signup') {
+      if (authMode === 'recovery') {
+        const redirectOrigin = window.location.hostname.endsWith('.cabeflix.pages.dev')
+          ? 'https://cabeflix.pages.dev'
+          : window.location.origin;
+        const { error } = await client.auth.resetPasswordForEmail(email, {
+          redirectTo: `${redirectOrigin}/?password-recovery=1`,
+        });
+        if (error) throw error;
+        setStatus('Si existe una cuenta con ese correo, te enviaremos un enlace para cambiar la contraseña.', 'success');
+      } else if (authMode === 'signup') {
+        const password = document.querySelector('#sync-password').value;
         const displayName = document.querySelector('#sync-display-name').value.trim();
         result = await client.auth.signUp({ email, password, options: { data: { display_name: displayName } } });
         if (result.error) throw result.error;
         if (!result.data.session) setStatus('Cuenta creada. Revisa el correo de confirmación y luego inicia sesión.');
         else setStatus('Cuenta creada.');
       } else {
+        const password = document.querySelector('#sync-password').value;
         result = await client.auth.signInWithPassword({ email, password });
         if (result.error) throw result.error;
         currentUser = result.data.user;
         await refreshHousehold();
       }
+    } catch (error) {
+      setStatus(friendlyError(error), 'error');
+    } finally {
+      busy = false;
+      submit.disabled = false;
+    }
+  }
+
+  async function handlePasswordUpdate(event) {
+    event.preventDefault();
+    if (busy || !client || !passwordRecoveryPending) return;
+    const password = document.querySelector('#sync-new-password').value;
+    const confirmation = document.querySelector('#sync-confirm-password').value;
+    if (password.length < 8) return setStatus('La contraseña debe tener al menos 8 caracteres.', 'error');
+    if (password !== confirmation) return setStatus('Las contraseñas no coinciden.', 'error');
+    busy = true;
+    const submit = document.querySelector('#sync-password-update-submit');
+    submit.disabled = true;
+    setStatus('Guardando tu nueva contraseña…');
+    try {
+      const { error } = await client.auth.updateUser({ password });
+      if (error) throw error;
+      passwordRecoveryPending = false;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('password-recovery');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      authMode = 'signin';
+      passwordUpdateForm.reset();
+      render();
+      setStatus('Contraseña actualizada. Tu cuenta está lista.', 'success');
+      if (currentUser) await refreshHousehold();
     } catch (error) {
       setStatus(friendlyError(error), 'error');
     } finally {
@@ -412,10 +462,28 @@
     initClient();
   });
   document.querySelector('#sync-auth-toggle').addEventListener('click', () => {
-    authMode = authMode === 'signup' ? 'signin' : 'signup';
+    authMode = authMode === 'signup' || authMode === 'recovery' ? 'signin' : 'signup';
+    document.querySelector('#sync-password').value = '';
     render();
   });
+  document.querySelector('#sync-auth-forgot').addEventListener('click', () => {
+    authMode = 'recovery';
+    document.querySelector('#sync-password').value = '';
+    render();
+    document.querySelector('#sync-email').focus();
+  });
   authForm.addEventListener('submit', handleAuthSubmit);
+  passwordUpdateForm.addEventListener('submit', handlePasswordUpdate);
+  document.querySelector('#sync-password-update-cancel').addEventListener('click', () => {
+    passwordRecoveryPending = false;
+    authMode = 'signin';
+    passwordUpdateForm.reset();
+    const url = new URL(window.location.href);
+    url.searchParams.delete('password-recovery');
+    window.history.replaceState({}, '', url);
+    render();
+    setStatus('Puedes iniciar sesión con tu contraseña actual.');
+  });
   document.querySelector('#sync-create-household').addEventListener('submit', createHousehold);
   document.querySelector('#sync-join-household').addEventListener('submit', joinHousehold);
   document.querySelector('#sync-signout').addEventListener('click', async () => {
