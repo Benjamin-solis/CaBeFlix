@@ -27,7 +27,7 @@
 /* Separate, predictable screens for the main app navigation. */
 .page-wrap[data-active-view="inicio"]>[data-app-page]:not([data-app-page="inicio"]),
 .page-wrap[data-active-view="explorar"]>[data-app-page]:not([data-app-page="explorar"]),
-.page-wrap[data-active-view="mi-lista"]>[data-app-page]:not([data-app-page="catalog"]),
+.page-wrap[data-active-view="mi-lista"]>[data-app-page]:not([data-app-page="mi-lista"]),
 .page-wrap[data-active-view="amigos"]>[data-app-page]:not([data-app-page="amigos"]),
 .page-wrap[data-active-view="perfil"]>[data-app-page]:not([data-app-page="perfil"]){display:none!important}
 .page-wrap[data-active-view="explorar"]{display:flex;flex-direction:column}
