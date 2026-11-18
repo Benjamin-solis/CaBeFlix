@@ -30,6 +30,15 @@ function allowedEndpoint(segments) {
     && /^\d+$/.test(segments[1]) && segments[2] === 'recommendations';
 }
 
+function publicEndpoint(segments) {
+  if (segments.length === 3 && segments[0] === 'trending'
+      && ['movie', 'tv', 'all'].includes(segments[1]) && ['day', 'week'].includes(segments[2])) return true;
+  if (segments.length === 3 && ['movie', 'tv'].includes(segments[0])
+      && segments[1] === 'watch' && segments[2] === 'providers') return true;
+  if (segments.length === 2 && segments[0] === 'discover' && ['movie', 'tv'].includes(segments[1])) return true;
+  return false;
+}
+
 async function isSignedIn(request, env) {
   const authorization = request.headers.get('Authorization') || '';
   if (!authorization.startsWith('Bearer ') || authorization.length > 4096) return false;
@@ -53,7 +62,7 @@ export async function onRequest(context) {
   }
 
   try {
-    if (!await isSignedIn(request, env)) return json({ error: 'sign_in_required' }, 401);
+    if (!publicEndpoint(segments) && !await isSignedIn(request, env)) return json({ error: 'sign_in_required' }, 401);
   } catch {
     return json({ error: 'auth_service_unavailable' }, 502);
   }
@@ -82,7 +91,7 @@ export async function onRequest(context) {
       status: response.status,
       headers: {
         'content-type': response.headers.get('content-type') || 'application/json; charset=utf-8',
-        'cache-control': 'private, no-store',
+        'cache-control': publicEndpoint(segments) ? 'public, max-age=300, s-maxage=900' : 'private, no-store',
         'x-content-type-options': 'nosniff',
         'x-cabeflix-proxy': '1',
       },
