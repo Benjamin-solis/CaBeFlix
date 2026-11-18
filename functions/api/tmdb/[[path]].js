@@ -1,5 +1,5 @@
 const TMDB_API = 'https://api.themoviedb.org/3';
-const ALLOWED_QUERY_PARAMS = new Set(['language', 'query', 'include_adult', 'page', 'append_to_response']);
+const ALLOWED_QUERY_PARAMS = new Set(['language', 'query', 'include_adult', 'page', 'append_to_response', 'watch_region', 'with_watch_providers', 'sort_by']);
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -16,6 +16,12 @@ function json(data, status = 200, extraHeaders = {}) {
 
 function allowedEndpoint(segments) {
   if (segments.length === 1 && segments[0] === 'configuration') return true;
+  if (segments.length === 3 && segments[0] === 'trending'
+      && ['movie', 'tv', 'all'].includes(segments[1]) && ['day', 'week'].includes(segments[2])) return true;
+  if (segments.length === 3 && ['movie', 'tv'].includes(segments[0])
+      && segments[1] === 'watch' && segments[2] === 'providers') return true;
+  if (segments.length === 2 && segments[0] === 'watch' && segments[1] === 'providers') return true;
+  if (segments.length === 2 && segments[0] === 'discover' && ['movie', 'tv'].includes(segments[1])) return true;
   if (segments.length === 2 && segments[0] === 'search' && segments[1] === 'multi') return true;
   if (segments.length === 3 && segments[0] === 'genre'
       && ['movie', 'tv'].includes(segments[1]) && segments[2] === 'list') return true;
