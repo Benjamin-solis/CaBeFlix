@@ -1,0 +1,10 @@
+.poster-fallback{background:radial-gradient(ellipse at 50% 25%,#6e597e,#282332 57%,#17161d)}
+.poster-fallback:before{content:'✦';position:absolute;inset:0;display:grid;place-items:center;color:#d6bff2;font-size:42px;opacity:.75}
+.footer-credit{font-size:8px;color:#66636e;margin-left:12px}
+.year-select select{min-width:59px}
+.filter-select select{max-width:145px}
+.provider-logo.max{background:#8e68d4}
+.provider-logo.disney{background:#5da9ff}
+.provider-logo.crunchy{background:#f2a548}
+.provider-logo.other{background:#aaa5af}
+@media(max-width:680px){.catalog-tools{justify-content:flex-start;flex-wrap:wrap}.filter-select>span:first-child{display:none}.filter-select select{max-width:116px}.year-select select{max-width:72px}.view-toggle{display:none}.footer-credit{display:none}}
