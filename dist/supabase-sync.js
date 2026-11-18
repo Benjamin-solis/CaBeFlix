@@ -43,7 +43,9 @@
     householdSetup.hidden = Boolean(currentHousehold);
     householdActive.hidden = !currentHousehold;
     document.querySelector('#sync-name-wrap').hidden = authMode !== 'signup';
-    document.querySelector('#sync-reset-config').hidden = hostedConfigLoaded;
+    const resetConfigButton = document.querySelector('#sync-reset-config');
+    resetConfigButton.hidden = hostedConfigLoaded;
+    resetConfigButton.style.display = hostedConfigLoaded ? 'none' : '';
     document.querySelector('#sync-password').autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
     document.querySelector('#auth-heading').textContent = authMode === 'signup' ? 'Crea tu cuenta' : 'Entra a CaBeFlix';
     document.querySelector('#sync-auth-submit').textContent = authMode === 'signup' ? 'Crear cuenta' : 'Iniciar sesión';
