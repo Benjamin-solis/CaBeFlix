@@ -18,6 +18,7 @@
   let client = null;
   let currentUser = null;
   let currentHousehold = null;
+  let currentMembers = [];
   let adapter = null;
   let authMode = 'signin';
   let passwordRecoveryPending = new URLSearchParams(window.location.search).get('password-recovery') === '1';
@@ -84,8 +85,10 @@
       client = null;
       currentUser = null;
       currentHousehold = null;
+      currentMembers = [];
       setStatus('Modo local activo. Conecta Supabase para crear cuentas y compartir la biblioteca.');
       render();
+      dispatchSnapshot();
       return;
     }
     if (!window.supabase?.createClient) {
@@ -104,6 +107,7 @@
         setStatus('Enlace verificado. Elige una contraseña nueva.', 'success');
       } else if (!currentUser) currentHousehold = null;
       render();
+      dispatchSnapshot();
       if (currentUser && !passwordRecoveryPending) queueMicrotask(() => void refreshHousehold());
       else if (!currentUser) setStatus('Sesión cerrada. Tu copia local sigue disponible en este navegador.');
     });
@@ -113,6 +117,7 @@
       if (error) throw error;
       currentUser = data.session?.user || null;
       render();
+      dispatchSnapshot();
       if (currentUser && !passwordRecoveryPending) return refreshHousehold();
     }).catch(error => setStatus(friendlyError(error), 'error'));
   }
@@ -172,8 +177,10 @@
       if (membershipError) throw membershipError;
       if (!membership) {
         currentHousehold = null;
+        currentMembers = [];
         render();
         setStatus('Cuenta lista. Crea una biblioteca o ingresa un código de invitación.');
+        dispatchSnapshot();
         return;
       }
       const { data: household, error: householdError } = await client
@@ -331,12 +338,31 @@
     const { data: profiles, error: profilesError } = await client.from('profiles')
       .select('id,display_name').in('id', ids);
     if (profilesError) throw profilesError;
+    currentMembers = (profiles || []).map(row => ({ id: row.id, displayName: row.display_name || 'Integrante' }));
     for (const row of profiles || []) {
       const member = document.createElement('span');
       member.className = 'sync-member-chip';
       member.textContent = `${row.display_name}${row.id === currentUser.id ? ' (tú)' : ''}`;
       host.append(member);
     }
+    dispatchSnapshot();
+  }
+
+  function dispatchSnapshot() {
+    window.dispatchEvent(new CustomEvent('cabeflix:sync-updated', { detail: getSnapshot() }));
+  }
+
+  function getSnapshot() {
+    return {
+      user: currentUser ? {
+        id: currentUser.id,
+        email: currentUser.email || '',
+        displayName: currentUser.user_metadata?.display_name || currentUser.email?.split('@')[0] || 'Usuario',
+      } : null,
+      household: currentHousehold,
+      members: currentMembers,
+      entries: adapter?.read?.() || [],
+    };
   }
 
   async function handleAuthSubmit(event) {
@@ -443,8 +469,6 @@
 
   document.querySelector('.account-close').addEventListener('click', () => accountDialog.close());
   accountDialog.addEventListener('click', event => { if (event.target === accountDialog) accountDialog.close(); });
-  document.querySelector('#couple-button').addEventListener('click', open);
-  document.querySelector('#profile-button').addEventListener('click', open);
   document.querySelector('#sync-config-form').addEventListener('submit', event => {
     event.preventDefault();
     const url = document.querySelector('#sync-project-url').value.trim().replace(/\/$/, '');
@@ -517,6 +541,26 @@
   window.CaBeFlixSync = {
     open,
     attach,
+    getSnapshot: async () => getSnapshot(),
+    async updateDisplayName(displayName) {
+      if (!client || !currentUser) throw new Error('Inicia sesión para editar tu perfil.');
+      const cleanName = String(displayName || '').trim().slice(0, 40);
+      if (cleanName.length < 2) throw new Error('Escribe un nombre de al menos 2 caracteres.');
+      const { data, error } = await client.auth.updateUser({ data: { display_name: cleanName } });
+      if (error) throw error;
+      currentUser = data.user || { ...currentUser, user_metadata: { ...currentUser.user_metadata, display_name: cleanName } };
+      const { error: profileError } = await client.from('profiles').upsert({ id: currentUser.id, display_name: cleanName, updated_at: new Date().toISOString() });
+      if (profileError) throw profileError;
+      dispatchSnapshot();
+      setStatus('Nombre de perfil actualizado.', 'success');
+    },
+    async signOut() {
+      if (!client) return;
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+      currentMembers = [];
+      dispatchSnapshot();
+    },
     async getAccessToken() {
       if (!client) return '';
       const { data, error } = await client.auth.getSession();
