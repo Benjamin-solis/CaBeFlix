@@ -61,16 +61,16 @@ export async function onRequest(context) {
     return json({ error: 'proxy_not_configured' }, 503);
   }
 
-  try {
-    if (!publicEndpoint(segments) && !await isSignedIn(request, env)) return json({ error: 'sign_in_required' }, 401);
-  } catch {
-    return json({ error: 'auth_service_unavailable' }, 502);
-  }
-
   const rawSegments = Array.isArray(params.path) ? params.path : [params.path].filter(Boolean);
   const segments = rawSegments.map(value => String(value));
   if (segments.some(value => !/^[a-zA-Z0-9_-]+$/.test(value)) || !allowedEndpoint(segments)) {
     return json({ error: 'endpoint_not_allowed' }, 404);
+  }
+
+  try {
+    if (!publicEndpoint(segments) && !await isSignedIn(request, env)) return json({ error: 'sign_in_required' }, 401);
+  } catch {
+    return json({ error: 'auth_service_unavailable' }, 502);
   }
 
   const incoming = new URL(request.url);
