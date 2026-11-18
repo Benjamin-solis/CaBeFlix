@@ -19,6 +19,10 @@
   let editingId = null;
   let recommendationRun = 0;
   const recommendationGenreNames = new Map();
+  let trendingKind = 'all';
+  let trendingProvider = '';
+  let trendingItems = [];
+  let providersLoaded = false;
 
   function readLibrary() {
     try {
@@ -367,6 +371,87 @@
     document.querySelector('#recommendations-status').textContent = message;
   }
 
+  function trendStatus(message) {
+    document.querySelector('#trending-status').textContent = message;
+  }
+
+  function renderProviderFilters(providers) {
+    const host = document.querySelector('#trend-providers');
+    const keep = ['Netflix', 'Disney Plus', 'Max', 'Amazon Prime Video', 'Crunchyroll', 'Apple TV Plus'];
+    const selected = keep.map(name => providers.find(provider => provider.provider_name.toLowerCase() === name.toLowerCase())).filter(Boolean);
+    host.innerHTML = '<button class="' + (!trendingProvider ? 'active' : '') + '" data-trend-provider="">Todas las plataformas</button>' + selected.map(provider => '<button class="' + (String(provider.provider_id) === trendingProvider ? 'active' : '') + '" data-trend-provider="' + provider.provider_id + '">' + escapeHTML(provider.provider_name) + '</button>').join('');
+  }
+
+  function renderTrending(items) {
+    trendingItems = items;
+    const target = document.querySelector('#trending-grid');
+    target.innerHTML = items.slice(0, 12).map((item, index) => {
+      const mediaType = item.media_type || (item.title ? 'movie' : 'tv');
+      const name = displayName(item);
+      const poster = posterPath(item.poster_path);
+      return '<button type="button" class="trend-card" data-trending-index="' + index + '" aria-label="Buscar ' + escapeHTML(name) + '"><span class="trend-poster">' + (poster ? '<img loading="lazy" src="' + escapeHTML(poster) + '" alt="Portada de ' + escapeHTML(name) + '">' : '<span>✦</span>') + '<b>#' + (index + 1) + '</b></span><span class="trend-card-copy"><strong>' + escapeHTML(name) + '</strong><small>' + (mediaType === 'movie' ? 'Película' : titleKind(item)) + ' · ★ ' + Number(item.vote_average || 0).toFixed(1) + '</small></span></button>';
+    }).join('');
+  }
+
+  async function loadTrending() {
+    if (!tmdbToken() && !window.CaBeFlixSync?.userId) {
+      trendStatus('Inicia sesión para ver lo más popular en TMDB.');
+      document.querySelector('#trending-grid').replaceChildren();
+      return;
+    }
+    trendStatus('Buscando las tendencias actuales en Chile…');
+    try {
+      if (!providersLoaded) {
+        const [movies, shows] = await Promise.all([
+          tmdb('/watch/providers/movie', { watch_region: 'CL' }),
+          tmdb('/watch/providers/tv', { watch_region: 'CL' }),
+        ]);
+        const unique = new Map();
+        [...(movies.results || []), ...(shows.results || [])].forEach(provider => unique.set(provider.provider_id, provider));
+        renderProviderFilters([...unique.values()]);
+        providersLoaded = true;
+      }
+      let items;
+      if (trendingProvider) {
+        const types = trendingKind === 'all' ? ['movie', 'tv'] : [trendingKind];
+        const results = await Promise.all(types.map(type => tmdb('/discover/' + type, {
+          watch_region: 'CL', with_watch_providers: trendingProvider, sort_by: 'popularity.desc', page: 1,
+        })));
+        items = results.flatMap((result, index) => (result.results || []).map(item => ({ ...item, media_type: types[index] })));
+        items.sort((a, b) => Number(b.popularity || 0) - Number(a.popularity || 0));
+      } else {
+        const result = await tmdb('/trending/all/week', { page: 1 });
+        items = (result.results || []).filter(item => item.media_type === 'movie' || item.media_type === 'tv');
+        if (trendingKind !== 'all') items = items.filter(item => item.media_type === trendingKind);
+      }
+      renderTrending(items);
+      trendStatus(items.length ? (trendingProvider ? 'Lo más popular en esa plataforma en Chile.' : 'Tendencias de la semana · catálogo global de TMDB.') : 'No encontramos títulos para ese filtro. Prueba otra plataforma.');
+    } catch (error) {
+      trendStatus(error.message === 'auth-required' ? 'Inicia sesión para cargar las tendencias.' : error.message === 'proxy-unavailable' ? 'El catálogo compartido todavía no está disponible.' : 'No pudimos cargar las tendencias ahora. Inténtalo otra vez.');
+    }
+  }
+
+  document.querySelector('#refresh-trending').addEventListener('click', loadTrending);
+  document.querySelector('#trend-tabs').addEventListener('click', event => {
+    const button = event.target.closest('[data-trend-kind]');
+    if (!button) return;
+    trendingKind = button.dataset.trendKind;
+    document.querySelectorAll('[data-trend-kind]').forEach(item => item.classList.toggle('active', item === button));
+    loadTrending();
+  });
+  document.querySelector('#trend-providers').addEventListener('click', event => {
+    const button = event.target.closest('[data-trend-provider]');
+    if (!button) return;
+    trendingProvider = button.dataset.trendProvider;
+    document.querySelectorAll('[data-trend-provider]').forEach(item => item.classList.toggle('active', item === button));
+    loadTrending();
+  });
+  document.querySelector('#trending-grid').addEventListener('click', event => {
+    const button = event.target.closest('[data-trending-index]');
+    const item = trendingItems[Number(button?.dataset.trendingIndex)];
+    if (item) window.CaBeFlixLibrary?.openSearch?.(displayName(item));
+  });
+
   async function genreNames(mediaType) {
     if (!recommendationGenreNames.has(mediaType)) {
       const data = await tmdb(`/genre/${mediaType}/list`);
@@ -559,6 +644,16 @@
   document.querySelector('#tracking-episode').addEventListener('input', () => updateEpisodeControl());
   document.querySelector('#tracking-status').addEventListener('change', () => updateEpisodeControl());
   form.addEventListener('submit', saveTrackedTitle);
+
+  window.CaBeFlixLibrary = {
+    loadTrending,
+    render: () => window.render(),
+    openSearch(query = '') {
+      openAddDialog();
+      input.value = query;
+      if (query) searchCatalog(query);
+    },
+  };
 
   window.CaBeFlixSync?.attach({
     read: () => library,
