@@ -7,6 +7,7 @@
   const tokenInput = document.querySelector('#tmdb-key-input');
   const libraryKey = 'cabeflix-library-v1';
   const tokenKey = 'cabeflix-tmdb-session-token';
+  const rememberedTokenKey = 'cabeflix-tmdb-remembered-token-v1';
   const apiRoot = 'https://api.themoviedb.org/3';
   const imageRoot = 'https://image.tmdb.org/t/p/w500';
   const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -36,7 +37,31 @@
   }
 
   function tmdbToken() {
-    return sessionStorage.getItem(tokenKey) || '';
+    return sessionStorage.getItem(tokenKey) || localStorage.getItem(rememberedTokenKey) || '';
+  }
+
+  function forgetInvalidToken() {
+    sessionStorage.removeItem(tokenKey);
+    localStorage.removeItem(rememberedTokenKey);
+    if (window.CaBeFlixSync?.userId) void window.CaBeFlixSync.saveTmdbToken('').catch(() => {});
+  }
+
+  async function syncAccountTmdbToken() {
+    const sync = window.CaBeFlixSync;
+    if (!sync?.userId || !sync.loadTmdbToken || !sync.saveTmdbToken) return;
+    try {
+      const cloudToken = await sync.loadTmdbToken();
+      if (cloudToken) {
+        sessionStorage.setItem(tokenKey, cloudToken);
+        if (document.querySelector('#remember-tmdb-token').checked) localStorage.setItem(rememberedTokenKey, cloudToken);
+        refreshRecommendations();
+        return;
+      }
+      const localToken = tmdbToken();
+      if (localToken) await sync.saveTmdbToken(localToken);
+    } catch {
+      recommendationStatus('El token aún no se sincroniza entre dispositivos. Actualiza la tabla privada de Supabase para activarlo.');
+    }
   }
 
   async function tmdb(path, params = {}, signal) {
@@ -140,7 +165,7 @@
     } catch (error) {
       if (error.name === 'AbortError') return;
       if (error.message === 'token-invalid') {
-        sessionStorage.removeItem(tokenKey);
+        forgetInvalidToken();
         document.querySelector('#tmdb-setup').open = true;
         setStatus('El token no fue aceptado por TMDB. Revísalo e intenta conectar de nuevo.', 'error');
       } else {
@@ -219,7 +244,7 @@
       showTrackingForm(existing);
     } catch (error) {
       if (error.message === 'token-invalid') {
-        sessionStorage.removeItem(tokenKey);
+        forgetInvalidToken();
         document.querySelector('#tmdb-setup').open = true;
         setStatus('El token venció o no es válido. Conéctalo nuevamente.', 'error');
       } else {
@@ -491,16 +516,32 @@
     const token = tokenInput.value.trim();
     if (!token) return setStatus('Pega tu API Read Access Token de TMDB para conectarlo.', 'error');
     sessionStorage.setItem(tokenKey, token);
+    if (document.querySelector('#remember-tmdb-token').checked) {
+      localStorage.setItem(rememberedTokenKey, token);
+    } else {
+      localStorage.removeItem(rememberedTokenKey);
+    }
     setStatus('Verificando token…');
     try {
       await tmdb('/configuration');
       tokenInput.value = '';
       document.querySelector('#tmdb-setup').open = false;
-      setStatus('Catálogo TMDB conectado. Ya puedes buscar títulos reales.', 'success');
+      let savedToAccount = false;
+      if (window.CaBeFlixSync?.userId) {
+        try {
+          await window.CaBeFlixSync.saveTmdbToken(token);
+          savedToAccount = true;
+        } catch {
+          setStatus('TMDB está conectado en este dispositivo, pero falta activar la sincronización privada de Supabase para llevarlo al celular.', 'error');
+        }
+      }
+      if (savedToAccount) setStatus('TMDB conectado y guardado en tu cuenta; estará disponible al iniciar sesión en otros dispositivos.', 'success');
+      else if (!window.CaBeFlixSync?.userId) setStatus('TMDB conectado. Para llevarlo al celular, inicia sesión en CaBeFlix; el token se guardará en tu cuenta.', 'success');
+      else if (document.querySelector('#remember-tmdb-token').checked) setStatus('TMDB conectado y recordado en este dispositivo. Falta activar la sincronización de Supabase para el celular.', 'error');
       refreshRecommendations();
       if (input.value.trim().length >= 2) searchCatalog(input.value);
     } catch {
-      sessionStorage.removeItem(tokenKey);
+      forgetInvalidToken();
       setStatus('TMDB no aceptó ese token. Revisa que sea el API Read Access Token.', 'error');
     }
   });
@@ -520,6 +561,7 @@
   document.querySelector('#tracking-status').addEventListener('change', () => updateEpisodeControl());
   form.addEventListener('submit', saveTrackedTitle);
 
+  window.addEventListener('cabeflix:auth-changed', () => void syncAccountTmdbToken());
   window.CaBeFlixSync?.attach({
     read: () => library,
     replace(entries) {
@@ -566,5 +608,6 @@
   });
 
   window.render();
+  void syncAccountTmdbToken();
   refreshRecommendations();
 })();

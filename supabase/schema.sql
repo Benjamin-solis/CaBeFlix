@@ -60,6 +60,13 @@ create table if not exists public.member_progress (
   foreign key (item_id, household_id) references public.library_items(id, household_id) on delete cascade
 );
 
+-- Private per-account settings, such as the user's TMDB application token.
+create table if not exists public.private_user_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  tmdb_read_token text,
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists household_members_user_idx on public.household_members(user_id);
 create index if not exists library_items_household_created_idx on public.library_items(household_id, created_at desc);
 create index if not exists member_progress_household_idx on public.member_progress(household_id, user_id);
@@ -166,6 +173,7 @@ alter table public.households enable row level security;
 alter table public.household_members enable row level security;
 alter table public.library_items enable row level security;
 alter table public.member_progress enable row level security;
+alter table public.private_user_settings enable row level security;
 
 drop policy if exists profiles_read_household on public.profiles;
 create policy profiles_read_household on public.profiles for select to authenticated
@@ -209,12 +217,18 @@ drop policy if exists member_progress_delete_self on public.member_progress;
 create policy member_progress_delete_self on public.member_progress for delete to authenticated
 using (user_id = auth.uid() and public.is_household_member(household_id));
 
+drop policy if exists private_user_settings_own on public.private_user_settings;
+create policy private_user_settings_own on public.private_user_settings for all to authenticated
+using (user_id = auth.uid()) with check (user_id = auth.uid());
+
 revoke all on public.profiles, public.households, public.household_members, public.library_items, public.member_progress from anon;
+revoke all on public.private_user_settings from anon;
 revoke all on public.households, public.household_members from authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select on public.households, public.household_members to authenticated;
 grant select, insert, update on public.library_items to authenticated;
 grant select, insert, update, delete on public.member_progress to authenticated;
+grant select, insert, update, delete on public.private_user_settings to authenticated;
 
 revoke all on function public.is_household_member(uuid) from public, anon;
 revoke all on function public.shares_household_with(uuid) from public, anon;

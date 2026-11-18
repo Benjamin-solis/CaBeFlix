@@ -90,7 +90,10 @@
       currentUser = session?.user || null;
       if (!currentUser) currentHousehold = null;
       render();
-      if (currentUser) queueMicrotask(() => void refreshHousehold());
+      if (currentUser) queueMicrotask(() => {
+        window.dispatchEvent(new Event('cabeflix:auth-changed'));
+        void refreshHousehold();
+      });
       else setStatus('Sesión cerrada. Tu copia local sigue disponible en este navegador.');
     });
     setStatus('Proyecto conectado. Inicia sesión o crea una cuenta.');
@@ -99,7 +102,10 @@
       if (error) throw error;
       currentUser = data.session?.user || null;
       render();
-      if (currentUser) return refreshHousehold();
+      if (currentUser) {
+        window.dispatchEvent(new Event('cabeflix:auth-changed'));
+        return refreshHousehold();
+      }
     }).catch(error => setStatus(friendlyError(error), 'error'));
   }
 
@@ -118,6 +124,24 @@
     return Number.isInteger(numericId) && numericId > 0 && numericId <= 12
       && Array.isArray(titles)
       && titles.some(sample => Number(sample.id) === numericId && sample.name === entry.name);
+  }
+
+  async function loadPrivateTmdbToken() {
+    if (!client || !currentUser) return '';
+    const { data, error } = await client.from('private_user_settings')
+      .select('tmdb_read_token').eq('user_id', currentUser.id).maybeSingle();
+    if (error) throw error;
+    return data?.tmdb_read_token || '';
+  }
+
+  async function savePrivateTmdbToken(token) {
+    if (!client || !currentUser) throw new Error('Inicia sesión para guardar el token en tu cuenta.');
+    const { error } = await client.from('private_user_settings').upsert({
+      user_id: currentUser.id,
+      tmdb_read_token: token || null,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw error;
   }
 
   function isSyncableEntry(entry) {
@@ -334,6 +358,7 @@
         result = await client.auth.signInWithPassword({ email, password });
         if (result.error) throw result.error;
         currentUser = result.data.user;
+        window.dispatchEvent(new Event('cabeflix:auth-changed'));
         await refreshHousehold();
       }
     } catch (error) {
@@ -437,6 +462,8 @@
         void pushEntries(entries).catch(error => setStatus(`No pudimos guardar la sincronización: ${friendlyError(error)}`, 'error'));
       }
     },
+    loadTmdbToken: loadPrivateTmdbToken,
+    saveTmdbToken: savePrivateTmdbToken,
     get userId() { return currentUser?.id || null; },
   };
 

@@ -33,4 +33,4 @@ La sincronización usa Supabase Auth y Postgres con políticas Row Level Securit
 
 Al crear o unirse por primera vez, los títulos reales de TMDB que ya estén guardados en el navegador se copian al espacio compartido. Los datos de ejemplo no se importan. Cada persona conserva su propio estado, plataforma, nota y progreso por episodios; ambas pueden consultar el progreso compartido.
 
-La clave de TMDB se conserva aparte en la sesión local y nunca se sincroniza con Supabase. Antes de publicar CaBeFlix, hay que mover esa credencial a un servidor.
+Para usar el token de TMDB en varios dispositivos, ejecuta también `supabase/migrations/002_private_user_settings.sql` en el SQL Editor. Luego inicia sesión con la misma cuenta de CaBeFlix en cada dispositivo. El token se guarda en una tabla privada con RLS que solo permite acceder a su dueño; no se comparte con otros integrantes ni se sube a GitHub. Si no inicias sesión, la casilla «Recordar token» lo conserva solo en ese navegador. Antes de abrir CaBeFlix a más personas, conviene mover la credencial a un servidor.
