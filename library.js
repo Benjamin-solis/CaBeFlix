@@ -55,7 +55,9 @@
   }
 
   function posterPath(path) {
-    return path ? `${imageRoot}${path}` : '';
+    if (!path) return '';
+    if (path.startsWith('http')) return path;
+    return `${imageRoot}/${path.replace(/^\/+/, '')}`;
   }
 
   function titleKind(item) {
@@ -248,6 +250,7 @@
     resultsEl.hidden = true;
     form.hidden = false;
     setStatus('');
+    modal.scrollTop = 0;
   }
 
   function updateEpisodeControl(preferred = null) {
