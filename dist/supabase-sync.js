@@ -12,6 +12,8 @@
   const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
   let config = readConfig();
+  let configLoading = true;
+  let hostedConfigLoaded = false;
   let client = null;
   let currentUser = null;
   let currentHousehold = null;
@@ -35,12 +37,13 @@
 
   function render() {
     const configured = Boolean(config.url && config.publishableKey && client);
-    syncSetup.hidden = configured;
+    syncSetup.hidden = configured || configLoading;
     authSection.hidden = !configured || Boolean(currentUser);
     userSection.hidden = !configured || !currentUser;
     householdSetup.hidden = Boolean(currentHousehold);
     householdActive.hidden = !currentHousehold;
     document.querySelector('#sync-name-wrap').hidden = authMode !== 'signup';
+    document.querySelector('#sync-reset-config').hidden = hostedConfigLoaded;
     document.querySelector('#sync-password').autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
     document.querySelector('#auth-heading').textContent = authMode === 'signup' ? 'Crea tu cuenta' : 'Entra a CaBeFlix';
     document.querySelector('#sync-auth-submit').textContent = authMode === 'signup' ? 'Crear cuenta' : 'Iniciar sesión';
@@ -101,6 +104,18 @@
       render();
       if (currentUser) return refreshHousehold();
     }).catch(error => setStatus(friendlyError(error), 'error'));
+  }
+
+  async function loadHostedConfig() {
+    try {
+      const response = await fetch('/api/config', { cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) return;
+      const hostedConfig = await response.json();
+      if (hostedConfig?.url && hostedConfig?.publishableKey) {
+        config = { url: hostedConfig.url, publishableKey: hostedConfig.publishableKey };
+        hostedConfigLoaded = true;
+      }
+    } catch { /* local preview can use the manual configuration form */ }
   }
 
   function friendlyError(error) {
@@ -446,7 +461,10 @@
     get userId() { return currentUser?.id || null; },
   };
 
-  setStatus('Modo local activo. Conecta Supabase para crear cuentas y compartir la biblioteca.');
+  setStatus('Conectando CaBeFlix…');
   render();
-  initClient();
+  loadHostedConfig().finally(() => {
+    configLoading = false;
+    initClient();
+  });
 })();
