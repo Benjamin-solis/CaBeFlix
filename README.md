@@ -27,15 +27,14 @@ La sincronización usa Supabase Auth y Postgres con políticas Row Level Securit
 
 1. Crea un proyecto en [Supabase](https://supabase.com/dashboard/projects).
 2. En su SQL Editor, ejecuta el contenido de `supabase/schema.sql`.
-3. En CaBeFlix, abre el perfil o la tarjeta «Benja & Cata», pega la URL del proyecto y su clave **publishable/anon**. Nunca uses `service_role` ni una clave secreta en el navegador.
-4. Crea tu cuenta, confirma el correo si Supabase lo solicita y crea la biblioteca compartida.
-5. En el otro dispositivo, configura el mismo proyecto, crea la segunda cuenta y únete usando el código de invitación.
+3. En la publicación de Cloudflare, configura `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` en Variables and Secrets. CaBeFlix las obtiene automáticamente de `/api/config`; no hace falta pegarlas en la app ni en cada dispositivo. Nunca uses `service_role` ni una clave secreta en el navegador.
+4. Cada persona crea su cuenta desde el perfil. La primera crea la biblioteca compartida y envía el código de invitación; la segunda inicia sesión y se une con ese código.
 
 Al crear o unirse por primera vez, los títulos reales de TMDB que ya estén guardados en el navegador se copian al espacio compartido. Los datos de ejemplo no se importan. Cada persona conserva su propio estado, plataforma, nota y progreso por episodios; ambas pueden consultar el progreso compartido.
 
 ## Catálogo compartido con Cloudflare
 
-La app incluye una Cloudflare Pages Function en `functions/api/tmdb/[[path]].js`. Acepta solo consultas de lectura necesarias para la búsqueda, fichas y recomendaciones; valida que la persona tenga una sesión de CaBeFlix en Supabase y usa `TMDB_ACCESS_TOKEN` desde el servidor. La clave de TMDB no se envía al navegador.
+La app incluye Cloudflare Pages Functions en `functions/api/config.js` y `functions/api/tmdb/[[path]].js`. La primera entrega la URL y la clave publicable de Supabase al cliente (esa clave está diseñada para publicarse y protegida por Auth/RLS). La segunda acepta solo consultas de lectura necesarias para búsqueda, fichas y recomendaciones; valida la sesión de CaBeFlix y usa `TMDB_ACCESS_TOKEN` desde el servidor. El token de TMDB nunca se envía al navegador.
 
 Al crear el proyecto de Cloudflare Pages, conecta este repositorio y configura la carpeta de salida como `dist`. Cloudflare detecta la carpeta `functions` en la raíz. En **Settings → Variables and Secrets**, configura:
 
