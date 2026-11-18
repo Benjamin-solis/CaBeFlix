@@ -1,0 +1,3 @@
+TMDB_ACCESS_TOKEN="replace-with-tmdb-read-access-token"
+SUPABASE_URL="https://your-project.supabase.co"
+SUPABASE_PUBLISHABLE_KEY="replace-with-publishable-or-anon-key"
