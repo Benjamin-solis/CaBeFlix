@@ -1,0 +1,443 @@
+(() => {
+  const modal = document.querySelector('#add-dialog');
+  const input = document.querySelector('#add-search-input');
+  const status = document.querySelector('#catalog-search-status');
+  const resultsEl = document.querySelector('#catalog-search-results');
+  const form = document.querySelector('#tracking-form');
+  const tokenInput = document.querySelector('#tmdb-key-input');
+  const libraryKey = 'cabeflix-library-v1';
+  const tokenKey = 'cabeflix-tmdb-session-token';
+  const apiRoot = 'https://api.themoviedb.org/3';
+  const imageRoot = 'https://image.tmdb.org/t/p/w500';
+  const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  let library = readLibrary();
+  let searchTimer;
+  let requestController;
+  let resultItems = [];
+  let selectedTitle = null;
+  let editingId = null;
+
+  function readLibrary() {
+    try {
+      const value = JSON.parse(localStorage.getItem(libraryKey) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function persistLibrary() {
+    localStorage.setItem(libraryKey, JSON.stringify(library));
+    render();
+  }
+
+  function tmdbToken() {
+    return sessionStorage.getItem(tokenKey) || '';
+  }
+
+  async function tmdb(path, params = {}, signal) {
+    const token = tmdbToken();
+    if (!token) throw new Error('missing-token');
+    const url = new URL(`${apiRoot}${path}`);
+    for (const [key, value] of Object.entries({ language: 'es-CL', ...params })) url.searchParams.set(key, value);
+    const response = await fetch(url, {
+      headers: { accept: 'application/json', Authorization: `Bearer ${token}` },
+      signal,
+    });
+    if (response.status === 401) throw new Error('token-invalid');
+    if (!response.ok) throw new Error(`tmdb-${response.status}`);
+    return response.json();
+  }
+
+  function setStatus(message, tone = '') {
+    status.textContent = message;
+    status.className = `catalog-search-status${tone ? ` ${tone}` : ''}`;
+  }
+
+  function posterPath(path) {
+    return path ? `${imageRoot}${path}` : '';
+  }
+
+  function titleKind(item) {
+    if (item.media_type === 'movie') return 'Película';
+    const anime = item.original_language === 'ja' && (item.genre_ids || []).includes(16);
+    return anime ? 'Anime' : 'Serie';
+  }
+
+  function displayName(item) {
+    return item.title || item.name || item.original_title || item.original_name || 'Sin título';
+  }
+
+  function displayYear(item) {
+    return (item.release_date || item.first_air_date || '').slice(0, 4) || 'Año desconocido';
+  }
+
+  function renderResults(items, source = 'tmdb') {
+    resultItems = items;
+    resultsEl.innerHTML = items.map((item, index) => {
+      const poster = item.imageUrl || posterPath(item.poster_path);
+      const image = poster
+        ? `<img src="${escapeHTML(poster)}" alt="" loading="lazy">`
+        : '<span class="search-result-poster" aria-hidden="true"></span>';
+      return `<button class="search-result" type="button" data-result-index="${index}" data-result-source="${source}">
+        ${image}<span><h3>${escapeHTML(displayName(item))}</h3>
+        <p>${escapeHTML(item.overview || 'Sinopsis no disponible.')}</p>
+        <span class="search-result-meta">${escapeHTML(titleKind(item))} · ${escapeHTML(displayYear(item))}</span></span>
+        <span class="search-result-arrow" aria-hidden="true">›</span></button>`;
+    }).join('');
+  }
+
+  function searchSamples(query) {
+    const normalized = query.toLocaleLowerCase('es');
+    const matches = titles.filter(item => `${item.name} ${item.year} ${item.genre}`.toLocaleLowerCase('es').includes(normalized)).map(item => ({
+      ...item,
+      media_type: item.kind === 'Película' ? 'movie' : 'tv',
+      title: item.kind === 'Película' ? item.name : undefined,
+      name: item.kind === 'Película' ? undefined : item.name,
+      release_date: item.kind === 'Película' ? String(item.year) : undefined,
+      first_air_date: item.kind !== 'Película' ? String(item.year) : undefined,
+      poster_path: item.image.startsWith('http') ? '' : `/${item.image}`,
+      imageUrl: item.image.startsWith('http') ? item.image : '',
+      genre_ids: item.kind === 'Anime' ? [16] : [],
+      original_language: item.kind === 'Anime' ? 'ja' : 'en',
+      _sample: true,
+    }));
+    renderResults(matches, 'sample');
+    if (matches.length) {
+      setStatus('Mostrando ejemplos. Conecta TMDB arriba para buscar el catálogo completo.', '');
+    } else {
+      setStatus('Ese título no está en los ejemplos. Conecta TMDB para buscar películas, series y anime reales.');
+    }
+  }
+
+  async function searchCatalog(query) {
+    const clean = query.trim();
+    if (clean.length < 2) {
+      resultsEl.replaceChildren();
+      resultItems = [];
+      setStatus('Escribe al menos 2 letras para buscar.');
+      return;
+    }
+    if (!tmdbToken()) {
+      searchSamples(clean);
+      return;
+    }
+    requestController?.abort();
+    requestController = new AbortController();
+    setStatus('Buscando en películas, series y anime…');
+    resultsEl.replaceChildren();
+    try {
+      const response = await tmdb('/search/multi', { query: clean, include_adult: 'false', page: '1' }, requestController.signal);
+      const items = (response.results || []).filter(item => item.media_type === 'movie' || item.media_type === 'tv');
+      renderResults(items);
+      setStatus(items.length ? `${response.total_results.toLocaleString('es-CL')} resultados en TMDB.` : 'No encontramos títulos con ese nombre. Prueba el título original.', items.length ? 'success' : '');
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      if (error.message === 'token-invalid') {
+        sessionStorage.removeItem(tokenKey);
+        document.querySelector('#tmdb-setup').open = true;
+        setStatus('El token no fue aceptado por TMDB. Revísalo e intenta conectar de nuevo.', 'error');
+      } else {
+        setStatus('No pudimos conectar con TMDB ahora. Revisa tu conexión e inténtalo otra vez.', 'error');
+      }
+      resultsEl.replaceChildren();
+    }
+  }
+
+  function openAddDialog() {
+    editingId = null;
+    selectedTitle = null;
+    form.hidden = true;
+    resultsEl.hidden = false;
+    document.querySelector('#add-dialog-title').textContent = 'Añadir un título';
+    document.querySelector('#add-dialog-subtitle').textContent = 'Busca una película, serie o anime y registra dónde vas.';
+    input.value = '';
+    tokenInput.value = '';
+    if (tmdbToken()) {
+      setStatus('Escribe al menos 2 letras para buscar en TMDB.', 'success');
+    } else {
+      setStatus('Conecta TMDB para buscar el catálogo completo; sin token puedes probar con los títulos de ejemplo.');
+    }
+    resultsEl.replaceChildren();
+    modal.showModal();
+    requestAnimationFrame(() => input.focus());
+  }
+
+  function closeAddDialog() {
+    modal.close();
+    requestController?.abort();
+  }
+
+  function normalizeSelected(item, mediaType, details) {
+    const isMovie = mediaType === 'movie';
+    const isAnime = !isMovie && item.original_language === 'ja' && (item.genre_ids || []).includes(16);
+    const seasons = (details.seasons || []).filter(season => season.season_number > 0 && season.episode_count > 0);
+    return {
+      id: `${mediaType}:${item.id}`,
+      tmdbId: item.id,
+      mediaType,
+      kind: isMovie ? 'Película' : isAnime ? 'Anime' : 'Serie',
+      name: displayName(item),
+      year: Number(displayYear(item)) || null,
+      image: item.poster_path || '',
+      description: details.overview || item.overview || '',
+      genres: (details.genres || []).map(genre => genre.name),
+      externalRating: Number(details.vote_average || item.vote_average || 0),
+      totalEpisodes: Number(details.number_of_episodes || seasons.reduce((total, season) => total + season.episode_count, 0)),
+      seasons: seasons.map(season => ({ season: season.season_number, episodes: season.episode_count, name: season.name })),
+      detailsSource: 'TMDB',
+    };
+  }
+
+  async function chooseResult(index, source) {
+    const item = resultItems[index];
+    if (!item) return;
+    const button = resultsEl.querySelector(`[data-result-index="${index}"]`);
+    if (button) button.disabled = true;
+    setStatus('Cargando ficha y temporadas…');
+    try {
+      const mediaType = item.media_type;
+      const details = item._sample ? {
+        overview: item.description,
+        vote_average: Number(item.rating) || 0,
+        genres: [{ name: item.genre }],
+        number_of_episodes: item.kind === 'Película' ? 0 : 12,
+        seasons: item.kind === 'Película' ? [] : [{ season_number: 1, episode_count: 12, name: 'Temporada 1' }],
+      } : await tmdb(`/${mediaType}/${item.id}`, { append_to_response: mediaType === 'tv' ? 'content_ratings' : 'release_dates' });
+      selectedTitle = normalizeSelected(item, mediaType, details);
+      selectedTitle.image = item._sample ? item.image : item.poster_path || details.poster_path || '';
+      if (item._sample && item.image.startsWith('http')) selectedTitle.imageUrl = item.image;
+      const existing = library.find(entry => entry.id === selectedTitle.id);
+      if (existing) editingId = existing.id;
+      showTrackingForm(existing);
+    } catch (error) {
+      if (error.message === 'token-invalid') {
+        sessionStorage.removeItem(tokenKey);
+        document.querySelector('#tmdb-setup').open = true;
+        setStatus('El token venció o no es válido. Conéctalo nuevamente.', 'error');
+      } else {
+        setStatus('No pudimos cargar el detalle de este título. Inténtalo otra vez.', 'error');
+      }
+      if (button) button.disabled = false;
+    }
+  }
+
+  function showTrackingForm(existing = null) {
+    const poster = selectedTitle.imageUrl || posterPath(selectedTitle.image);
+    document.querySelector('#selected-title-preview').innerHTML = `${poster ? `<img src="${escapeHTML(poster)}" alt="">` : '<span class="selected-title-fallback"></span>'}<span><h3>${escapeHTML(selectedTitle.name)}</h3><p>${escapeHTML(selectedTitle.kind)} · ${escapeHTML(selectedTitle.year || 'Año desconocido')} · ${escapeHTML(selectedTitle.genres.join(' · ') || 'Género no disponible')}</p><p>${escapeHTML(selectedTitle.description)}</p></span>`;
+    document.querySelector('#tracking-status').value = existing?.status || 'Para ver';
+    document.querySelector('#tracking-platform').value = existing?.platform || '';
+    document.querySelector('#tracking-rating').value = existing?.personalRating || '';
+    const episodeFields = document.querySelector('#episode-fields');
+    const seasonSelect = document.querySelector('#tracking-season');
+    const episodeInput = document.querySelector('#tracking-episode');
+    if (selectedTitle.mediaType === 'tv') {
+      episodeFields.hidden = false;
+      seasonSelect.innerHTML = selectedTitle.seasons.map(season => `<option value="${season.season}">${escapeHTML(season.name || `Temporada ${season.season}`)} · ${season.episodes} episodios</option>`).join('');
+      seasonSelect.value = String(existing?.currentSeason || selectedTitle.seasons[0]?.season || 1);
+      updateEpisodeControl(existing?.currentEpisode || 1);
+    } else {
+      episodeFields.hidden = true;
+      seasonSelect.replaceChildren();
+      episodeInput.value = 1;
+    }
+    document.querySelector('#add-dialog-title').textContent = existing ? 'Actualizar progreso' : 'Registrar título';
+    document.querySelector('#add-dialog-subtitle').textContent = selectedTitle.mediaType === 'movie'
+      ? 'Guarda el estado y tu nota personal.'
+      : 'Marca temporada y episodio para retomar justo donde vas.';
+    resultsEl.hidden = true;
+    form.hidden = false;
+    setStatus('');
+  }
+
+  function updateEpisodeControl(preferred = null) {
+    const season = selectedTitle?.seasons.find(item => item.season === Number(document.querySelector('#tracking-season').value));
+    const episode = document.querySelector('#tracking-episode');
+    const total = season?.episodes || 1;
+    episode.max = total;
+    episode.value = Math.min(Math.max(Number(preferred || episode.value || 1), 1), total);
+    const statusValue = document.querySelector('#tracking-status').value;
+    const watched = watchedEpisodeCount(selectedTitle, Number(document.querySelector('#tracking-season').value), Number(episode.value), statusValue);
+    document.querySelector('#episode-progress-note').textContent = `${statusValue === 'Para ver' ? 'Aún no has marcado episodios' : `Llevas ${watched} de ${selectedTitle.totalEpisodes || '—'} episodios vistos`} · Temporada ${document.querySelector('#tracking-season').value}: ${episode.value}/${total}.`;
+  }
+
+  function watchedEpisodeCount(entry, currentSeason, currentEpisode, statusValue = entry.status) {
+    if (statusValue === 'Para ver') return 0;
+    if (statusValue === 'Terminada') return entry.totalEpisodes || entry.seasons.reduce((sum, season) => sum + season.episodes, 0);
+    return entry.seasons.reduce((sum, season) => sum + (season.season < currentSeason ? season.episodes : season.season === currentSeason ? Math.min(currentEpisode, season.episodes) : 0), 0);
+  }
+
+  function saveTrackedTitle(event) {
+    event.preventDefault();
+    if (!selectedTitle) return;
+    const statusValue = document.querySelector('#tracking-status').value;
+    const currentSeason = Number(document.querySelector('#tracking-season').value || 0);
+    const currentEpisode = Number(document.querySelector('#tracking-episode').value || 1);
+    const existing = library.find(entry => entry.id === selectedTitle.id);
+    const record = {
+      ...selectedTitle,
+      status: statusValue,
+      platform: document.querySelector('#tracking-platform').value.trim(),
+      personalRating: document.querySelector('#tracking-rating').value ? Number(document.querySelector('#tracking-rating').value) : null,
+      currentSeason,
+      currentEpisode,
+      addedAt: existing?.addedAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    library = existing ? library.map(entry => entry.id === record.id ? record : entry) : [record, ...library];
+    persistLibrary();
+    closeAddDialog();
+    toast(existing ? 'Progreso actualizado ✨' : 'Añadido a su biblioteca ✨');
+  }
+
+  function trackedMatches(entry) {
+    const query = search.value.trim().toLocaleLowerCase('es');
+    const genre = genreFilter.value;
+    const platform = platformFilter.value;
+    const year = yearFilter.value;
+    return (activeView !== 'mi-lista' || true)
+      && (activeType === 'all' || entry.kind === activeType)
+      && (activeStatus === 'all' || entry.status === activeStatus)
+      && (genre === 'all' || entry.genres.includes(genre))
+      && (platform === 'all' || entry.platform === platform)
+      && (year === 'all' || String(entry.year) === year)
+      && (!query || `${entry.name} ${entry.kind} ${entry.genres.join(' ')} ${entry.platform} ${entry.year}`.toLocaleLowerCase('es').includes(query));
+  }
+
+  function cardMarkup(entry) {
+    const poster = entry.imageUrl || posterPath(entry.image);
+    const rating = entry.personalRating || entry.externalRating;
+    const watched = watchedEpisodeCount(entry, entry.currentSeason || 1, entry.currentEpisode || 1);
+    const progressText = entry.mediaType === 'tv'
+      ? `T${entry.currentSeason || 1} · E${entry.currentEpisode || 1} · ${watched}/${entry.totalEpisodes || '—'} vistos`
+      : entry.status === 'Terminada' ? '✓ Vista' : entry.status === 'Viendo' ? '◉ Viendo' : '＋ Para ver';
+    const progressBar = entry.mediaType === 'tv' && entry.totalEpisodes
+      ? `<span class="tracked-progress"><i style="width:${Math.min(100, Math.round(watched / entry.totalEpisodes * 100))}%"></i></span>`
+      : '';
+    return `<article class="media-card tracked-media-card" data-tracked-id="${escapeHTML(entry.id)}" tabindex="0" aria-label="${escapeHTML(entry.name)}, ${escapeHTML(entry.year || '')}">
+      <div class="poster">${poster ? `<img loading="lazy" src="${escapeHTML(poster)}" alt="Portada de ${escapeHTML(entry.name)}" onerror="this.style.display='none';this.parentElement.classList.add('poster-fallback')">` : ''}<span class="poster-fade"></span><span class="poster-badge">${escapeHTML(entry.kind)}</span><button class="save-button saved" data-remove-tracked="${escapeHTML(entry.id)}" aria-label="Quitar ${escapeHTML(entry.name)} de mi lista">✓</button>${entry.platform ? `<span class="poster-provider"><i class="provider-logo other"></i>${escapeHTML(entry.platform)}</span>` : ''}<span class="poster-rating">★ ${rating ? Number(rating).toFixed(1) : '—'}</span></div>
+      <div class="card-meta"><span class="meta-kind">${escapeHTML(entry.kind)}</span><span class="meta-dot">·</span><span>${escapeHTML(entry.year || '—')}</span>${entry.genres[0] ? `<span class="meta-dot">·</span><span>${escapeHTML(entry.genres[0])}</span>` : ''}</div><h3 class="card-title">${escapeHTML(entry.name)}</h3><div class="card-subtitle">${escapeHTML(entry.status)}${entry.mediaType === 'tv' ? ` · ${escapeHTML(progressText)}` : ''}</div>${progressBar}</article>`;
+  }
+
+  function updateFilters() {
+    const allEntries = [...titles, ...library];
+    const sync = (select, values) => {
+      const selected = select.value;
+      const first = select.options[0].outerHTML;
+      select.innerHTML = first + [...new Set(values.filter(Boolean).map(String))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })).map(value => `<option value="${escapeHTML(value)}">${escapeHTML(value)}</option>`).join('');
+      select.value = [...select.options].some(option => option.value === selected) ? selected : 'all';
+    };
+    sync(genreFilter, allEntries.flatMap(entry => entry.genres || (entry.genre ? [entry.genre] : [])));
+    sync(platformFilter, allEntries.map(entry => entry.platform));
+    sync(yearFilter, allEntries.map(entry => entry.year));
+  }
+
+  const baseRender = window.render;
+  window.render = function renderWithLibrary() {
+    updateFilters();
+    baseRender();
+    const matches = library.filter(trackedMatches);
+    if (matches.length) grid.insertAdjacentHTML('beforeend', matches.map(cardMarkup).join(''));
+    grid.hidden = grid.childElementCount === 0;
+    empty.hidden = !grid.hidden;
+    document.querySelector('#list-count').textContent = saved.size + library.length;
+    const allFilter = document.querySelector('#type-filters [data-type="all"] span');
+    if (allFilter) allFilter.textContent = titles.length + library.length;
+    const heroCount = document.querySelector('.hero-foot strong');
+    if (heroCount) heroCount.textContent = `${saved.size + library.length} títulos`;
+  };
+
+  function trackedDetail(entry) {
+    const poster = entry.imageUrl || posterPath(entry.image);
+    const episodeLabel = entry.mediaType === 'tv' ? `<span>T${entry.currentSeason || 1} · E${entry.currentEpisode || 1} · ${watchedEpisodeCount(entry, entry.currentSeason || 1, entry.currentEpisode || 1)}/${entry.totalEpisodes || '—'} episodios vistos</span>` : '';
+    document.querySelector('#dialog-content').innerHTML = `<div class="dialog-cover">${poster ? `<img src="${escapeHTML(poster)}" alt="">` : ''}</div><div class="dialog-body"><div class="section-kicker">${escapeHTML(entry.kind.toUpperCase())} · ${escapeHTML(entry.year || '—')} · TMDB</div><h2>${escapeHTML(entry.name)}</h2><div class="dialog-tags"><span>${escapeHTML(entry.genres.join(' · ') || 'Sin género')}</span><span>TMDB ★ ${Number(entry.externalRating || 0).toFixed(1)}</span><span>${entry.personalRating ? `Tu nota ★ ${Number(entry.personalRating).toFixed(1)}` : 'Sin nota personal'}</span><span>${escapeHTML(entry.status)}</span>${episodeLabel}</div><p>${escapeHTML(entry.description)}</p><button class="button button-primary" data-edit-tracked="${escapeHTML(entry.id)}">✎ Editar progreso</button></div>`;
+    document.querySelector('#detail-dialog').showModal();
+  }
+
+  function editTracked(id) {
+    const existing = library.find(entry => entry.id === id);
+    if (!existing) return;
+    selectedTitle = existing;
+    editingId = existing.id;
+    document.querySelector('#detail-dialog').close();
+    modal.showModal();
+    showTrackingForm(existing);
+  }
+
+  document.querySelector('#open-add-dialog').addEventListener('click', openAddDialog);
+  document.querySelector('.add-close').addEventListener('click', closeAddDialog);
+  modal.addEventListener('click', event => { if (event.target === modal) closeAddDialog(); });
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchCatalog(input.value), 320);
+  });
+  input.addEventListener('keydown', event => { if (event.key === 'Escape') closeAddDialog(); });
+  document.querySelector('#save-tmdb-key').addEventListener('click', async () => {
+    const token = tokenInput.value.trim();
+    if (!token) return setStatus('Pega tu API Read Access Token de TMDB para conectarlo.', 'error');
+    sessionStorage.setItem(tokenKey, token);
+    setStatus('Verificando token…');
+    try {
+      await tmdb('/configuration');
+      tokenInput.value = '';
+      document.querySelector('#tmdb-setup').open = false;
+      setStatus('Catálogo TMDB conectado. Ya puedes buscar títulos reales.', 'success');
+      if (input.value.trim().length >= 2) searchCatalog(input.value);
+    } catch {
+      sessionStorage.removeItem(tokenKey);
+      setStatus('TMDB no aceptó ese token. Revisa que sea el API Read Access Token.', 'error');
+    }
+  });
+  resultsEl.addEventListener('click', event => {
+    const button = event.target.closest('[data-result-index]');
+    if (button) chooseResult(Number(button.dataset.resultIndex), button.dataset.resultSource);
+  });
+  document.querySelector('#back-to-results').addEventListener('click', () => {
+    form.hidden = true;
+    resultsEl.hidden = false;
+    document.querySelector('#add-dialog-title').textContent = 'Añadir un título';
+    document.querySelector('#add-dialog-subtitle').textContent = 'Busca una película, serie o anime y registra dónde vas.';
+    setStatus('Elige un resultado para registrar tu progreso.');
+  });
+  document.querySelector('#tracking-season').addEventListener('change', () => updateEpisodeControl(1));
+  document.querySelector('#tracking-episode').addEventListener('input', () => updateEpisodeControl());
+  document.querySelector('#tracking-status').addEventListener('change', () => updateEpisodeControl());
+  form.addEventListener('submit', saveTrackedTitle);
+
+  grid.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-tracked]');
+    if (remove) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const id = remove.dataset.removeTracked;
+      if (confirm('¿Quitar este título y su progreso de tu lista?')) {
+        library = library.filter(entry => entry.id !== id);
+        persistLibrary();
+        toast('Título quitado de tu lista');
+      }
+      return;
+    }
+    const card = event.target.closest('[data-tracked-id]');
+    if (card) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      trackedDetail(library.find(entry => entry.id === card.dataset.trackedId));
+    }
+  }, true);
+  grid.addEventListener('keydown', event => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-tracked-id]')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      trackedDetail(library.find(entry => entry.id === event.target.dataset.trackedId));
+    }
+  }, true);
+  document.querySelector('#detail-dialog').addEventListener('click', event => {
+    const button = event.target.closest('[data-edit-tracked]');
+    if (button) editTracked(button.dataset.editTracked);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && modal.open) closeAddDialog();
+  });
+
+  window.render();
+})();

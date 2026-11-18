@@ -47,7 +47,7 @@
           </section>
 
           <section class="catalog-section section-block" id="catalog-section">
-            <div class="section-heading catalog-heading"><div><div class="section-kicker">EL UNIVERSO CaBeFlix</div><h2 id="catalog-title">Para su próxima maratón</h2></div><div class="catalog-tools"><label class="filter-select"><span>Género</span><select id="genre-filter" aria-label="Filtrar por género"><option value="all">Todos</option><option value="Ciencia ficción">Ciencia ficción</option><option value="Drama">Drama</option><option value="Animación">Animación</option><option value="Aventura">Aventura</option><option value="Comedia">Comedia</option></select><span class="select-arrow">⌄</span></label><label class="filter-select"><span>Plataforma</span><select id="platform-filter" aria-label="Filtrar por plataforma"><option value="all">Todas</option><option>Netflix</option><option>Max</option><option>Disney+</option><option>MUBI</option><option>Crunchyroll</option><option>Paramount+</option><option>Star+</option></select><span class="select-arrow">⌄</span></label><label class="filter-select year-select"><span>Año</span><select id="year-filter" aria-label="Filtrar por año"><option value="all">Todos</option><option>2024</option><option>2023</option><option>2022</option><option>2021</option><option>2020</option><option>2014</option><option>2001</option></select><span class="select-arrow">⌄</span></label><button class="view-toggle active" aria-label="Vista en cuadrícula">▦</button><button class="view-toggle" aria-label="Vista en lista">☷</button></div></div>
+            <div class="section-heading catalog-heading"><div><div class="section-kicker">EL UNIVERSO CaBeFlix</div><h2 id="catalog-title">Para su próxima maratón</h2></div><div class="catalog-actions"><button class="button button-primary add-title-button" id="open-add-dialog"><span>＋</span> Añadir título</button><div class="catalog-tools"><label class="filter-select"><span>Género</span><select id="genre-filter" aria-label="Filtrar por género"><option value="all">Todos</option><option value="Ciencia ficción">Ciencia ficción</option><option value="Drama">Drama</option><option value="Animación">Animación</option><option value="Aventura">Aventura</option><option value="Comedia">Comedia</option></select><span class="select-arrow">⌄</span></label><label class="filter-select"><span>Plataforma</span><select id="platform-filter" aria-label="Filtrar por plataforma"><option value="all">Todas</option><option>Netflix</option><option>Max</option><option>Disney+</option><option>MUBI</option><option>Crunchyroll</option><option>Paramount+</option><option>Star+</option></select><span class="select-arrow">⌄</span></label><label class="filter-select year-select"><span>Año</span><select id="year-filter" aria-label="Filtrar por año"><option value="all">Todos</option><option>2024</option><option>2023</option><option>2022</option><option>2021</option><option>2020</option><option>2014</option><option>2001</option></select><span class="select-arrow">⌄</span></label><button class="view-toggle active" aria-label="Vista en cuadrícula">▦</button><button class="view-toggle" aria-label="Vista en lista">☷</button></div></div></div>
             <div class="filter-pills" id="type-filters"><button class="filter-pill active" data-type="all">Todo <span>24</span></button><button class="filter-pill" data-type="Película">Películas</button><button class="filter-pill" data-type="Serie">Series</button><button class="filter-pill" data-type="Anime">Anime</button><span class="pill-divider"></span><button class="filter-pill subtle active" data-status="all">Cualquier estado</button><button class="filter-pill subtle" data-status="Para ver">Para ver</button><button class="filter-pill subtle" data-status="Viendo">Viendo</button><button class="filter-pill subtle" data-status="Terminada">Terminadas</button></div>
             <div class="poster-grid" id="poster-grid"></div>
             <div class="empty-state" id="empty-state" hidden><span>⌕</span><h3>No encontramos ese título</h3><p>Prueba con otro nombre o cambia los filtros.</p></div>
@@ -62,6 +62,31 @@
     </div>
     <div class="toast" id="toast" role="status"></div>
     <dialog id="detail-dialog" class="detail-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><div id="dialog-content"></div></dialog>
+    <dialog id="add-dialog" class="add-dialog">
+      <button class="dialog-close add-close" aria-label="Cerrar">×</button>
+      <div class="add-dialog-heading"><div class="section-kicker">TU BIBLIOTECA</div><h2 id="add-dialog-title">Añadir un título</h2><p id="add-dialog-subtitle">Busca una película, serie o anime y registra dónde vas.</p></div>
+      <div class="catalog-key-setup"><details id="tmdb-setup"><summary>Conectar catálogo de títulos</summary><p>La búsqueda real usa TMDB. Tu token se conserva solo en esta sesión y no se guarda en el proyecto.</p><div class="key-entry"><input id="tmdb-key-input" type="password" autocomplete="off" placeholder="API Read Access Token" aria-label="API Read Access Token de TMDB"><button class="button button-quiet" id="save-tmdb-key">Conectar</button><a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Obtener token ↗</a></div></details></div>
+      <label class="add-search"><span>⌕</span><input id="add-search-input" type="search" placeholder="Ej. Charlie y la fábrica de chocolate" autocomplete="off"><kbd>ESC</kbd></label>
+      <div id="catalog-search-status" class="catalog-search-status" role="status">Escribe al menos 2 letras para buscar.</div>
+      <div id="catalog-search-results" class="catalog-search-results"></div>
+      <form id="tracking-form" class="tracking-form" hidden>
+        <button type="button" class="back-to-results" id="back-to-results">← Volver a resultados</button>
+        <div id="selected-title-preview" class="selected-title-preview"></div>
+        <div class="tracking-fields">
+          <label>Estado<select id="tracking-status"><option value="Para ver">Por ver</option><option value="Viendo">La estoy viendo</option><option value="Terminada">Terminada</option></select></label>
+          <label>Plataforma (opcional)<input id="tracking-platform" type="text" placeholder="Netflix, Max…"></label>
+          <label class="rating-field">Mi nota (opcional)<select id="tracking-rating"><option value="">Sin nota</option><option>10</option><option>9</option><option>8</option><option>7</option><option>6</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+          <div id="episode-fields" class="episode-fields" hidden>
+            <label>Temporada<select id="tracking-season"></select></label>
+            <label>Episodio en que vas<input id="tracking-episode" type="number" min="1" value="1"></label>
+            <p id="episode-progress-note"></p>
+          </div>
+        </div>
+        <p class="local-save-note">Por ahora, tu lista se guarda en este navegador. La sincronización entre tú y Cata viene después.</p>
+        <button class="button button-primary save-tracking" type="submit">Guardar en mi lista</button>
+      </form>
+    </dialog>
     <script src="./app.js"></script>
+    <script src="./library.js"></script>
   </body>
 </html>
