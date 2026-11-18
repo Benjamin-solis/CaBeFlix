@@ -89,11 +89,23 @@
         <form id="sync-auth-form" class="sync-form">
           <label id="sync-name-wrap">Nombre para mostrar<input id="sync-display-name" type="text" autocomplete="name" placeholder="Benja o Cata"></label>
           <label>Correo electrónico<input id="sync-email" type="email" autocomplete="email" required></label>
-          <label>Contraseña<input id="sync-password" type="password" minlength="8" autocomplete="current-password" required></label>
+          <label id="sync-password-wrap">Contraseña<input id="sync-password" type="password" minlength="8" autocomplete="current-password" required></label>
           <button class="button button-primary" id="sync-auth-submit" type="submit">Iniciar sesión</button>
         </form>
+        <button class="sync-text-button" id="sync-auth-forgot" type="button" hidden>¿Olvidaste tu contraseña?</button>
         <button class="sync-text-button" id="sync-auth-toggle" type="button">¿Primera vez? Crear una cuenta</button>
         <button class="sync-text-button sync-reset-config" id="sync-reset-config" type="button">Cambiar configuración del proyecto</button>
+      </section>
+
+      <section id="sync-password-update-section" class="sync-panel" hidden>
+        <h3>Elige una contraseña nueva</h3>
+        <p>Usa al menos 8 caracteres para proteger tu cuenta.</p>
+        <form id="sync-password-update-form" class="sync-form">
+          <label>Contraseña nueva<input id="sync-new-password" type="password" minlength="8" autocomplete="new-password" required></label>
+          <label>Confirma la contraseña<input id="sync-confirm-password" type="password" minlength="8" autocomplete="new-password" required></label>
+          <button class="button button-primary" id="sync-password-update-submit" type="submit">Guardar contraseña</button>
+        </form>
+        <button class="sync-text-button" id="sync-password-update-cancel" type="button">Volver a iniciar sesión</button>
       </section>
 
       <section id="sync-user-section" class="sync-panel" hidden>
