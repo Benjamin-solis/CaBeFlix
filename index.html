@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101014" />
+    <meta name="description" content="La biblioteca audiovisual de Benja y Cata." />
+    <title>CaBeFlix — Tu mundo, en pantalla</title>
+    <link rel="preconnect" href="https://image.tmdb.org" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./overrides.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#inicio" aria-label="CaBeFlix inicio"><span class="brand-mark">C</span><span>CaBe<span class="brand-light">Flix</span></span></a>
+        <div class="side-label">TU ESPACIO</div>
+        <nav class="side-nav" aria-label="Navegación principal">
+          <button class="nav-item active" data-view="inicio"><span class="nav-icon">⌂</span>Inicio</button>
+          <button class="nav-item" data-view="explorar"><span class="nav-icon">⌕</span>Explorar</button>
+          <button class="nav-item" data-view="mi-lista"><span class="nav-icon">▤</span>Mi lista <span class="nav-count" id="list-count">8</span></button>
+          <button class="nav-item" data-view="estadisticas"><span class="nav-icon">▥</span>Estadísticas</button>
+        </nav>
+        <div class="side-divider"></div>
+        <div class="side-label">NUESTRO RINCÓN</div>
+        <button class="couple-card" id="couple-button"><div class="avatar-stack"><span class="avatar benja">B</span><span class="avatar cata">C</span></div><span><strong>Benja &amp; Cata</strong><small>Su biblioteca compartida</small></span><span class="chevron">›</span></button>
+        <div class="sidebar-bottom"><div class="now-together"><span class="pulse"></span><span>Una historia para hoy</span></div><p>Hecho para recordar cada historia que compartimos.</p></div>
+      </aside>
+
+      <main class="main-content" id="inicio">
+        <header class="topbar">
+          <button class="mobile-brand" aria-label="CaBeFlix">C<span>CaBeFlix</span></button>
+          <div class="top-links"><button class="top-link active" data-view="inicio">Inicio</button><button class="top-link" data-view="explorar">Explorar</button><button class="top-link" data-view="mi-lista">Mi lista</button></div>
+          <div class="top-actions"><label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Buscar títulos..." aria-label="Buscar títulos" /><kbd>⌘ K</kbd></label><button class="icon-button notification" aria-label="Notificaciones">♧<i></i></button><button class="profile-button" id="profile-button"><span class="avatar benja">B</span><span class="profile-name">Benja</span><span class="chevron">⌄</span></button></div>
+        </header>
+
+        <div class="page-wrap">
+          <section class="hero" id="hero">
+            <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-line"></span>SU PRÓXIMA HISTORIA</div><h1>Una buena historia<br />se disfruta <em>juntos.</em></h1><p>Encuentren algo que les encante. Guarden lo que vieron. Y nunca más se pregunten “¿en qué capítulo íbamos?”.</p><div class="hero-actions"><button class="button button-primary" id="hero-explore"><span>⌕</span> Explorar catálogo</button><button class="button button-quiet" id="hero-list"><span>▤</span> Ver nuestra lista</button></div><div class="hero-foot"><div class="mini-avatars"><span class="avatar benja">B</span><span class="avatar cata">C</span></div><span><strong>8 títulos</strong> en su biblioteca</span><span class="hero-dot">·</span><span>actualizada hoy</span></div></div>
+            <div class="hero-art" aria-label="Arte cinematográfico abstracto"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-glow"></div><div class="art-sun"></div><div class="art-horizon"></div><div class="hero-art-caption"><span>01 / 04</span><span class="art-dashes"><i></i><i></i><i></i><i></i></span></div><span class="art-stamp">NOCHE<br />DE CINE</span></div>
+            <div class="hero-pagination"><button class="active"></button><button></button><button></button><button></button></div>
+          </section>
+
+          <section class="continue-section section-block" id="continue-section">
+            <div class="section-heading"><div><div class="section-kicker">JUSTO DONDE LO DEJARON</div><h2>Continuar viendo <span class="heading-spark">✳</span></h2></div><button class="text-link" data-view="mi-lista">Ver todo <span>→</span></button></div>
+            <div class="continue-card"><div class="continue-poster poster-arcane"><img src="https://image.tmdb.org/t/p/w500/fqldf2t8ztc9aiwn3k6mlX3tvRT.jpg" alt="" /><span class="poster-shade"></span><span class="episode-chip">T2 · E4</span><button class="play-button" aria-label="Continuar Arcane">▶</button></div><div class="continue-info"><div class="continue-meta"><span class="provider-dot netflix"></span>NETFLIX <span class="meta-sep">·</span> SERIE</div><h3>Arcane</h3><p>“Paint the Town Blue” <span>·</span> 42 min restantes</p><div class="progress-track"><i style="width:62%"></i></div><div class="progress-label"><span>Temporada 2 · Episodio 4</span><strong>62%</strong></div></div><button class="continue-more" aria-label="Más opciones">···</button></div>
+          </section>
+
+          <section class="catalog-section section-block" id="catalog-section">
+            <div class="section-heading catalog-heading"><div><div class="section-kicker">EL UNIVERSO CaBeFlix</div><h2 id="catalog-title">Para su próxima maratón</h2></div><div class="catalog-tools"><label class="filter-select"><span>Género</span><select id="genre-filter" aria-label="Filtrar por género"><option value="all">Todos</option><option value="Ciencia ficción">Ciencia ficción</option><option value="Drama">Drama</option><option value="Animación">Animación</option><option value="Aventura">Aventura</option><option value="Comedia">Comedia</option></select><span class="select-arrow">⌄</span></label><label class="filter-select"><span>Plataforma</span><select id="platform-filter" aria-label="Filtrar por plataforma"><option value="all">Todas</option><option>Netflix</option><option>Max</option><option>Disney+</option><option>MUBI</option><option>Crunchyroll</option><option>Paramount+</option><option>Star+</option></select><span class="select-arrow">⌄</span></label><label class="filter-select year-select"><span>Año</span><select id="year-filter" aria-label="Filtrar por año"><option value="all">Todos</option><option>2024</option><option>2023</option><option>2022</option><option>2021</option><option>2020</option><option>2014</option><option>2001</option></select><span class="select-arrow">⌄</span></label><button class="view-toggle active" aria-label="Vista en cuadrícula">▦</button><button class="view-toggle" aria-label="Vista en lista">☷</button></div></div>
+            <div class="filter-pills" id="type-filters"><button class="filter-pill active" data-type="all">Todo <span>24</span></button><button class="filter-pill" data-type="Película">Películas</button><button class="filter-pill" data-type="Serie">Series</button><button class="filter-pill" data-type="Anime">Anime</button><span class="pill-divider"></span><button class="filter-pill subtle active" data-status="all">Cualquier estado</button><button class="filter-pill subtle" data-status="Para ver">Para ver</button><button class="filter-pill subtle" data-status="Viendo">Viendo</button><button class="filter-pill subtle" data-status="Terminada">Terminadas</button></div>
+            <div class="poster-grid" id="poster-grid"></div>
+            <div class="empty-state" id="empty-state" hidden><span>⌕</span><h3>No encontramos ese título</h3><p>Prueba con otro nombre o cambia los filtros.</p></div>
+            <button class="load-more" id="load-more">Descubrir más títulos <span>↓</span></button>
+          </section>
+
+          <section class="activity-section section-block"><div class="section-heading"><div><div class="section-kicker">PEQUEÑOS RECUERDOS</div><h2>Lo último de ustedes</h2></div><button class="text-link">Ver actividad <span>→</span></button></div><div class="activity-list"><div class="activity-row"><span class="activity-avatar cata">C</span><div><strong>Cata</strong> terminó <b>Perfect Days</b><small>hace 2 horas · Película</small></div><span class="activity-rating">★ 9.0</span><span class="activity-poster mini-perfect"></span></div><div class="activity-row"><span class="activity-avatar benja">B</span><div><strong>Benja</strong> agregó <b>Blue Eye Samurai</b> a la lista<small>ayer · Serie</small></div><span class="activity-heart">♡</span><span class="activity-poster mini-blue"></span></div></div></section>
+          <footer class="footer"><span class="brand-mini">C</span><span>CaBeFlix</span><span class="footer-dot">·</span><span>Hecho para Benja &amp; Cata</span><span class="footer-credit">Imágenes y datos de TMDB · CaBeFlix no está afiliado a TMDB.</span><span class="footer-right">Su cine, su historia.</span></footer>
+        </div>
+        <nav class="mobile-nav" aria-label="Navegación móvil"><button class="active" data-view="inicio"><span>⌂</span>Inicio</button><button data-view="explorar"><span>⌕</span>Explorar</button><button data-view="mi-lista"><span>▤</span>Mi lista</button><button data-view="estadisticas"><span>▥</span>Perfil</button></nav>
+      </main>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <dialog id="detail-dialog" class="detail-dialog"><button class="dialog-close" aria-label="Cerrar">×</button><div id="dialog-content"></div></dialog>
+    <script src="./app.js"></script>
+  </body>
+</html>
