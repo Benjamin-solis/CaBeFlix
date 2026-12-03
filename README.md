@@ -1,47 +1,96 @@
-# CaBeFlix
+# CaBeFlix 🍿
 
-Prototipo visual para la biblioteca audiovisual de Benja y Cata. Está hecho como una web estática, con enfoque móvil y sin dependencias de instalación.
+Biblioteca audiovisual personal para dos: un catálogo de películas, series y anime donde cada título tiene su estado, su plataforma, su nota y el avance episodio por episodio, y donde ambas personas ven la misma biblioteca desde sus propias cuentas.
 
-## Vista local
+Sin frameworks: HTML, CSS y JavaScript puro. Supabase aporta cuentas y datos compartidos (opcional); Cloudflare Pages la sirve.
 
-Con Python 3 disponible, ejecuta desde esta carpeta:
+## Qué hace
 
-```sh
-python3 -m http.server 4173 --directory dist
+| | |
+| --- | --- |
+| **Catálogo** | Películas, series y anime con carátula, sinopsis y calificación |
+| **Búsqueda y filtros** | Por título, género, tipo, plataforma, año y estado (pendiente · viendo · terminada) |
+| **Ficha de título** | Sinopsis, metadatos y progreso por episodios |
+| **Progreso personal** | Cada persona guarda su estado, su nota y su avance; nada se pisa entre cuentas |
+| **Biblioteca compartida** | Sincronización entre integrantes mediante un código de invitación |
+| **Funciona sin cuenta** | En local todo vive en el navegador; Supabase es opcional |
+| **Responsive** | Navegación inferior en móvil y layout de escritorio |
+
+## Cómo está hecha
+
+| Pieza | Implementación |
+| --- | --- |
+| Frontend | HTML + CSS + JavaScript (sin build, sin dependencias) |
+| Cuentas | Supabase Auth |
+| Datos compartidos | PostgreSQL con políticas Row Level Security por usuario |
+| Metadatos de títulos | API de TMDB, siempre a través de un proxy propio |
+| Funciones de servidor | Cloudflare Pages Functions (`functions/`) |
+| Configuración | El endpoint `/api/config` entrega al cliente solo lo publicable |
+
+El token de lectura de TMDB **nunca** llega al navegador: el cliente llama a `/api/tmdb/...`, la función valida la sesión de CaBeFlix y consulta TMDB desde el servidor. Del lado del cliente solo existe la clave publicable de Supabase, que está protegida por RLS.
+
+## Estructura
+
+```
+index.html            App completa (markup + vistas)
+app.js                Lógica de interfaz, búsqueda, filtros y estado local
+library.js            Catálogo de títulos de muestra
+supabase-sync.js      Autenticación y sincronización de la biblioteca compartida
+supabase-config.js    URL y clave publicable en el navegador (vacías en el repo)
+styles.css            Estilos base
+overrides.css         Ajustes de diseño
+functions/api/config.js         Entrega la configuración pública al cliente
+functions/api/tmdb/[[path]].js  Proxy de TMDB (token solo en el servidor)
+supabase/schema.sql             Esquema, tablas y políticas RLS
+supabase/migrations/            Migraciones incrementales
+dev.vars.example                Variables para desarrollo local
 ```
 
-Luego abre `http://127.0.0.1:4173`.
+## Correrlo localmente
 
-## Incluido en este avance
+Sin Supabase (modo local, sin cuentas):
 
-- Catálogo de ejemplo con películas, series y anime.
-- Búsqueda por título, género, tipo, plataforma y año.
-- Filtros por estado, plataforma, género y año.
-- Fichas de título con sinopsis y calificación de muestra.
-- Lista personal con progreso guardado localmente y sincronización opcional entre integrantes.
-- Diseño responsive con navegación inferior en móvil.
+```bash
+python3 -m http.server 4173
+```
+
+Abre <http://127.0.0.1:4173>. El catálogo y el progreso se guardan en `localStorage`.
+
+Con Functions y Supabase (biblioteca compartida):
+
+```bash
+cp dev.vars.example .dev.vars   # completa TMDb, SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY
+npx wrangler pages dev .
+```
 
 ## Activar cuentas y biblioteca compartida
 
-La sincronización usa Supabase Auth y Postgres con políticas Row Level Security. Sin proyecto configurado, CaBeFlix sigue funcionando en modo local.
-
 1. Crea un proyecto en [Supabase](https://supabase.com/dashboard/projects).
-2. En su SQL Editor, ejecuta el contenido de `supabase/schema.sql`.
-3. En la publicación de Cloudflare, configura `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` en Variables and Secrets. CaBeFlix las obtiene automáticamente de `/api/config`; no hace falta pegarlas en la app ni en cada dispositivo. Nunca uses `service_role` ni una clave secreta en el navegador.
-4. Cada persona crea su cuenta desde el perfil. La primera crea la biblioteca compartida y envía el código de invitación; la segunda inicia sesión y se une con ese código.
+2. Ejecuta en el SQL Editor el contenido de `supabase/schema.sql`.
+3. Define `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` en el entorno del sitio; el cliente las recibe desde `/api/config`, así que no hay que pegarlas en la app ni en cada dispositivo.
+4. Cada persona crea su cuenta desde el perfil. La primera genera la biblioteca compartida y obtiene el código de invitación; la segunda inicia sesión y se une con ese código.
 
-Al crear o unirse por primera vez, los títulos reales de TMDB que ya estén guardados en el navegador se copian al espacio compartido. Los datos de ejemplo no se importan. Cada persona conserva su propio estado, plataforma, nota y progreso por episodios; ambas pueden consultar el progreso compartido.
+Al crear o unirse por primera vez, los títulos reales que ya estaban guardados en el navegador se copian al espacio compartido. Los datos de ejemplo no se importan. Cada persona conserva su propio estado, plataforma, nota y progreso; ambas pueden consultar el progreso compartido.
 
-## Catálogo compartido con Cloudflare
+## Desplegar en Cloudflare Pages
 
-La app incluye Cloudflare Pages Functions en `functions/api/config.js` y `functions/api/tmdb/[[path]].js`. La primera entrega la URL y la clave publicable de Supabase al cliente (esa clave está diseñada para publicarse y protegida por Auth/RLS). La segunda acepta solo consultas de lectura necesarias para búsqueda, fichas y recomendaciones; valida la sesión de CaBeFlix y usa `TMDB_ACCESS_TOKEN` desde el servidor. El token de TMDB nunca se envía al navegador.
+1. Conecta este repositorio en Cloudflare Pages.
+2. **Sin comando de build** y con la **carpeta de salida en la raíz del repositorio** (el sitio es estático; no hay paso de compilación).
+3. En *Settings → Variables and Secrets*, define:
+   - `TMDB_ACCESS_TOKEN` (secreto): API Read Access Token de TMDB.
+   - `SUPABASE_URL` (variable): URL del proyecto de Supabase.
+   - `SUPABASE_PUBLISHABLE_KEY` (variable): clave publicable/anon del mismo proyecto.
 
-Al crear el proyecto de Cloudflare Pages, conecta este repositorio y configura la carpeta de salida como `dist`. Cloudflare detecta la carpeta `functions` en la raíz. En **Settings → Variables and Secrets**, configura:
+Cloudflare detecta la carpeta `functions/` en la raíz y publica el proxy de TMDB. Nunca uses `service_role` ni subas `.dev.vars` al repositorio.
 
-- Secret `TMDB_ACCESS_TOKEN`: API Read Access Token de TMDB.
-- Variable `SUPABASE_URL`: URL del proyecto de Supabase.
-- Variable `SUPABASE_PUBLISHABLE_KEY`: clave publicable/anon del mismo proyecto.
+## Alcance
 
-Para probar Pages Functions en local, crea `.dev.vars` con esas tres variables (usa `dev.vars.example` como referencia) y ejecuta `npx wrangler pages dev dist`. No subas `.dev.vars` ni pegues el token de TMDB en el código.
+- El catálogo de ejemplo (`library.js`) son datos de muestra; los títulos reales se agregan desde la interfaz.
+- La sinopsis y la carátula dependen de TMDB; si el proxy no está configurado, la app sigue funcionando con los datos locales.
+- Pensada para dos personas, no para uso público masivo: no hay moderación ni cuotas por usuario.
 
-El servidor proxy requiere iniciar sesión en CaBeFlix. Cuando el sitio esté publicado, Benja y Cata podrán usar el mismo catálogo compartido con sus propias cuentas.
+## Autor
+
+Benjamín Solís · [github.com/Benjamin-solis](https://github.com/Benjamin-solis)
+
+Datos y carteles de películas y series © TMDB. Este proyecto no está avalado por TMDB.
