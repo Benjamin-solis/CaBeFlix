@@ -1,6 +1,16 @@
+# Dependencias locales
+node_modules/
+
+# Secretos y configuración por entorno
 .dev.vars
 .dev.vars.*
 .env
 .env.*
+
+# Salidas de build y artefactos
 .wrangler/
-node_modules/
+dist/
+
+# Ruido del sistema
+.DS_Store
+.openai/
